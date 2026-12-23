@@ -76,6 +76,7 @@ function attachWebSocketHandler(server, roomManager) {
     ws._replaced = false;
 
     const resumedRoom = roomManager.resumeSession(sessionId, ws);
+    const pendingKick = resumedRoom ? null : roomManager.consumePendingKick(sessionId);
 
     // Ensure at most one active socket per sessionId (also covers duplicate tabs in lobby)
     for (const existingWs of wss.clients) {
@@ -107,7 +108,8 @@ function attachWebSocketHandler(server, roomManager) {
       publicId,
       serverTime: Date.now(),
       lobby: roomManager.buildLobbyPayload(countActiveConnections()),
-      resumedRoom: resumedRoom ? roomManager.serializeRoomState(resumedRoom) : null
+      resumedRoom: resumedRoom ? roomManager.serializeRoomState(resumedRoom) : null,
+      kicked: pendingKick
     });
 
     broadcastLobby();
@@ -228,11 +230,14 @@ function attachWebSocketHandler(server, roomManager) {
           const targetMember = roomManager.findMemberByPublicId(room, targetPublicId);
           if (!targetMember) return;
 
+          const kickMsg = 'شما توسط میزبان از اتاق اخراج شدید.';
           if (targetMember.ws && targetMember.ws.readyState === WebSocket.OPEN) {
             roomManager.sendJson(targetMember.ws, {
               type: 'kicked',
-              message: 'شما توسط میزبان از اتاق اخراج شدید.'
+              message: kickMsg
             });
+          } else {
+            roomManager.recordPendingKick(targetMember.sessionId, room.id, kickMsg);
           }
           roomManager.removeMemberImmediately(targetMember.sessionId, 'kicked');
           break;

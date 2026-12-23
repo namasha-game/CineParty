@@ -39,7 +39,17 @@
         if (msg.lobby) {
           CP.ui.renderLobby(msg.lobby);
         }
-        if (msg.resumedRoom) {
+        if (msg.kicked) {
+          state.pendingLeaveRoom = false;
+          if (msg.kicked.roomId) {
+            sessionStorage.removeItem('room_pass_' + msg.kicked.roomId);
+          }
+          if (state.currentRoom) {
+            sessionStorage.removeItem('room_pass_' + state.currentRoom.id);
+            CP.ui.exitRoomView();
+          }
+          CP.showToast(msg.kicked.message || 'شما توسط میزبان از اتاق اخراج شدید.', 'error');
+        } else if (msg.resumedRoom) {
           if (state.pendingLeaveRoom) {
             state.pendingLeaveRoom = false;
             CP.sendWs({ type: 'leave_room' });
@@ -99,6 +109,9 @@
         break;
 
       case 'kicked':
+        if (state.currentRoom) {
+          sessionStorage.removeItem('room_pass_' + state.currentRoom.id);
+        }
         CP.showToast(msg.message || 'از اتاق اخراج شدید.', 'error');
         CP.ui.exitRoomView();
         break;

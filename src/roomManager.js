@@ -10,6 +10,8 @@ class RoomManager {
     this.sessionToRoom = new Map();
     /** @type {Map<string, string>} private sessionId -> publicId (safe to expose) */
     this.sessionPublicIds = new Map();
+    /** @type {Map<string, { roomId: string, message: string, expiresAt: number }>} */
+    this.pendingKicks = new Map();
     /** @type {Function|null} */
     this.onLobbyChanged = null;
     /** @type {Function|null} */
@@ -27,6 +29,30 @@ class RoomManager {
       this.sessionPublicIds.set(sessionId, pubId);
     }
     return pubId;
+  }
+
+  recordPendingKick(sessionId, roomId, message) {
+    if (!sessionId) return;
+    const now = Date.now();
+    for (const [sid, entry] of this.pendingKicks.entries()) {
+      if (entry.expiresAt <= now) {
+        this.pendingKicks.delete(sid);
+      }
+    }
+    this.pendingKicks.set(sessionId, {
+      roomId,
+      message,
+      expiresAt: now + 5 * 60 * 1000
+    });
+  }
+
+  consumePendingKick(sessionId) {
+    if (!sessionId) return null;
+    const entry = this.pendingKicks.get(sessionId);
+    if (!entry) return null;
+    this.pendingKicks.delete(sessionId);
+    if (entry.expiresAt <= Date.now()) return null;
+    return { roomId: entry.roomId, message: entry.message };
   }
 
   cleanupPublicIdIfUnused(sessionId) {
@@ -239,6 +265,7 @@ class RoomManager {
   }
 
   createRoom({ sessionId, ws, userName, avatarColor, roomTitle, password }) {
+    this.pendingKicks.delete(sessionId);
     this.removeMemberImmediately(sessionId, 'left');
 
     const roomId = this.generateRoomId();
@@ -318,6 +345,7 @@ class RoomManager {
       return { ok: false, code: 'ROOM_FULL', message: `ظرفیت این اتاق (${CONFIG.MAX_ROOM_USERS} نفر) تکمیل شده است.` };
     }
 
+    this.pendingKicks.delete(sessionId);
     const prevRoomId = this.sessionToRoom.get(sessionId);
     if (prevRoomId && prevRoomId !== roomId) {
       this.removeMemberImmediately(sessionId, 'left');
